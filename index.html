@@ -1,8 +1,390 @@
-<html>
+<!DOCTYPE html>
+<html lang="bg">
 <head>
-    <title>Family Plan</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FamilyQuest Pro Ultimate - Global Edition</title>
+    
+    <!-- PWA Settings (За инсталиране от браузъра) -->
+    <link rel="manifest" href="data:application/manifest+json,{\'name\':\'FamilyQuest\',\'short_name\':\'FamQuest\',\'start_url\':\'.\',\'display\':\'standalone\',\'background_color\':\'#0f172a\',\'theme_color\':\'#6c5ce7\',\'icons\':[{'src':'https://cdn-icons-png.flaticon.com/512/906/906334.png','sizes':'512x512','type':'image/png'}]}">
+
+    <!-- Libraries -->
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --p: #6c5ce7; --s: #a29bfe; --bg: #0f172a; 
+            --card: rgba(30, 41, 59, 0.95); --text: #f1f2f6; 
+            --gold: #f1c40f; --green: #00b894; --red: #ff7675;
+        }
+
+        body { 
+            font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; 
+            color: var(--text); min-height: 100vh; transition: 0.3s;
+            background-size: cover; background-attachment: fixed; background-position: center;
+        }
+
+        body.dark-mode { --bg: #000000; --card: rgba(20, 20, 20, 0.9); }
+
+        .app-wrapper { max-width: 1250px; margin: 0 auto; padding: 20px; position: relative; }
+
+        /* PAYWALL */
+        #paywall { 
+            position: fixed; inset: 0; background: var(--bg); z-index: 1000000; 
+            display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px;
+        }
+        .pay-box { background: rgba(255,255,255,0.05); padding: 40px; border-radius: 40px; border: 2px solid var(--gold); max-width: 450px; }
+
+        /* HEADER */
+        .header { 
+            display: flex; justify-content: space-between; align-items: center; 
+            background: rgba(255, 255, 255, 0.05); padding: 20px 30px; 
+            border-radius: 25px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        /* LAYOUT GRID */
+        .layout { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        @media (min-width: 1050px) { .layout { grid-template-columns: 320px 1fr 320px; } }
+
+        .glass-card { 
+            background: var(--card); border-radius: 30px; padding: 25px; 
+            backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.05);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+
+        /* TASKS */
+        .task { 
+            background: rgba(255,255,255,0.05); border-left: 10px solid var(--p); 
+            padding: 20px; border-radius: 20px; margin-bottom: 15px; position: relative;
+            transition: 0.3s;
+        }
+        .task.done { background: rgba(0, 184, 148, 0.2); border-left-color: var(--green); border: 1px solid var(--green); }
+
+        /* SIDE SETTINGS */
+        #sideSettings { 
+            position: fixed; right: -350px; top: 0; width: 320px; height: 100%; 
+            background: var(--card); z-index: 10000; transition: 0.5s; 
+            padding: 40px 25px; box-sizing: border-box; backdrop-filter: blur(30px);
+        }
+        #sideSettings.active { right: 0; }
+
+        /* BUTTONS */
+        button { border: none; border-radius: 15px; padding: 12px; cursor: pointer; font-weight: bold; transition: 0.3s; font-family: inherit; }
+        .btn-p { background: var(--p); color: white; width: 100%; }
+        .btn-p:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(108, 92, 231, 0.3); }
+        .btn-green { background: var(--green); color: white; padding: 8px 15px; font-size: 0.8rem; }
+        .btn-undo { background: rgba(255,255,255,0.1); color: #ccc; font-size: 0.7rem; margin-top: 10px; }
+
+        /* CALENDAR */
+        .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 15px; }
+        .day { padding: 10px 0; border-radius: 12px; font-size: 0.8rem; background: rgba(255,255,255,0.03); text-align: center; }
+        .day-task { box-shadow: inset 0 0 0 2px var(--gold); }
+        .day-today { background: var(--p) !important; font-weight: bold; }
+
+        /* AUTH BOX */
+        #authBox { position: fixed; inset: 0; background: var(--bg); z-index: 99999; display: flex; align-items: center; justify-content: center; }
+        .auth-card { background: #1e293b; padding: 40px; border-radius: 35px; width: 95%; max-width: 450px; text-align: center; border: 1px solid var(--p); max-height: 90vh; overflow-y: auto; }
+        .auth-tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .auth-tab { flex: 1; padding: 10px; border-radius: 10px; background: rgba(255,255,255,0.05); color: #888; cursor: pointer; }
+        .auth-tab.active { background: var(--p); color: white; }
+        input, select { width: 100%; padding: 14px; margin: 8px 0; border-radius: 12px; background: rgba(0,0,0,0.3); color: white; border: 1px solid rgba(255,255,255,0.1); font-size: 1rem; }
+        
+        .member-slot { margin-bottom: 5px; }
+    </style>
 </head>
 <body>
-    <h1>Welcome to the Family Plan</h1>
+
+<!-- PAYWALL -->
+<div id="paywall">
+    <div class="pay-box">
+        <h1 style="color:var(--gold)">💎 Premium Access</h1>
+        <p>Пробният период приключи. Абонирайте се, за да продължите мисията!</p>
+        <div style="font-size: 2.5rem; font-weight: 900; margin: 20px 0;">€1.99<span style="font-size: 1rem; opacity: 0.5;">/мес</span></div>
+        <button class="btn-p" onclick="window.location.href='https://buy.stripe.com/your_link'">АБОНИРАЙ СЕ СЕГА</button>
+    </div>
+</div>
+
+<!-- AUTH BOX -->
+<div id="authBox" style="display:none;">
+    <div class="auth-card">
+        <h2 style="margin-bottom:20px;">👨‍👩‍👧‍👦 FamilyQuest</h2>
+        <div class="auth-tabs">
+            <div class="auth-tab active" id="tabReg" onclick="switchAuth('reg')">Регистрация</div>
+            <div class="auth-tab" id="tabLogin" onclick="switchAuth('login')">Вход</div>
+        </div>
+
+        <div id="authForm">
+            <input type="email" id="aEmail" placeholder="Имейл">
+            <input type="password" id="aPass" placeholder="Парола">
+
+            <div id="loginStep2" style="display:none;">
+                <p style="font-size: 0.8rem; color: var(--green); margin-top: 10px;">Кой влиза?</p>
+                <select id="auserSelect"></select>
+                <p style="font-size: 0.8rem; color: #aaa; margin-top: 10px;">Аватар:</p>
+                <select id="aavatarSelect"></select>
+            </div>
+
+            <div id="regFields">
+                <input type="text" id="afamName" placeholder="Име на семейството">
+                <p style="font-size: 0.8rem; color: #aaa; margin-top: 10px;">Членове на семейството:</p>
+                <div id="memberSlots">
+                    <div class="member-slot"><input type="text" class="m-input" placeholder="Член 1"></div>
+                    <div class="member-slot"><input type="text" class="m-input" placeholder="Член 2"></div>
+                </div>
+                <button onclick="addSlot()" style="background:none; color:var(--s); font-size:0.7rem;">+ Още член</button>
+                <p style="font-size: 0.8rem; color: #aaa; margin-top: 10px;">Вашият аватар:</p>
+                <select id="aregAvatar"></select>
+            </div>
+
+            <button class="btn-p" style="margin-top: 20px;" id="authBtn" onclick="processAuth()">ПРОДЪЛЖИ</button>
+        </div>
+    </div>
+</div>
+
+<div id="sideSettings">
+    <h2 style="margin-top:0">⚙️ Настройки</h2>
+    <p>Име на семейството:</p>
+    <input type="text" id="editFamName" placeholder="Промени име...">
+    <button class="btn-p" onclick="updateFam()">Запази</button>
+    <hr style="opacity:0.1; margin:20px 0;">
+    <button onclick="toggleDark()" style="background:#2d3436; width:100%;">🌓 Тъмен Режим</button>
+    <p>Фон (URL):</p>
+    <input type="text" id="bgIn" placeholder="https://...">
+    <button class="btn-p" onclick="saveBg()">Приложи Фон</button>
+    <button class="btn-p" style="background:var(--red); margin-top: 20px;" onclick="logout()">🏃 ИЗХОД</button>
+</div>
+
+<div class="app-wrapper">
+    <header class="header">
+        <div><h2 id="txtFam" style="margin:0;">FAMILY</h2><span id="txtUser" style="color:var(--s)">Hero</span></div>
+        <div style="display:flex; gap:10px; align-items:center;">
+            <button onclick="copyLink()" style="background:var(--green); font-size:0.7rem;">🔗 ПОКАНИ</button>
+            <button onclick="togglePanel()" style="background:rgba(255,255,255,0.1)">⚙️</button>
+        </div>
+    </header>
+
+    <div class="layout">
+        <div class="glass-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <button onclick="navMonth(-1)" style="background:none; color:white;">❮</button>
+                <b id="txtMonth">Месец</b>
+                <button onclick="navMonth(1)" style="background:none; color:white;">❯</button>
+            </div>
+            <div class="cal-grid" id="calBox"></div>
+        </div>
+
+        <div>
+            <div class="glass-card" style="margin-bottom:20px;">
+                <h3>📝 Нова Задача</h3>
+                <input type="text" id="ititle" placeholder="Име на задачата">
+                <div style="display:flex; gap:10px;">
+                    <input type="date" id="idate" style="flex:1.5;">
+                    <select id="iprio" style="flex:1;">
+                        <option value="low">Low</option>
+                        <option value="med" selected>Med</option>
+                        <option value="high">High</option>
+                    </select>
+                </div>
+                <button class="btn-p" onclick="saveTask()">ДОБАВИ</button>
+            </div>
+            <div id="taskGrid"></div>
+        </div>
+
+        <div class="glass-card">
+            <h3>🏆 Класация</h3>
+            <div id="leaderGrid"></div>
+            <div id="txtStreak" style="margin-top:20px; font-weight:900; color:var(--gold); text-align:center;">🔥 Серия: 0 дни</div>
+        </div>
+    </div>
+</div>
+
+<audio id="soundCoin" src="https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3"></audio>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyBCBBYRj7NVkfFBx8RDhobKT6j06KOleQk",
+        authDomain: "ourtask-871b3.firebaseapp.com",
+        projectId: "ourtask-871b3",
+        storageBucket: "ourtask-871b3.firebasestorage.app",
+        messagingSenderId: "1058924520955",
+        appId: "1:1058924520955:web:f389c7fd3cefa6b881575e"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    function fillEmojis(id) {
+        const s = document.getElementById(id);
+        for(let i=128512; i<128560; i++) {
+            let o = document.createElement('option'); o.value=String.fromCodePoint(i); o.innerText=o.value; s.appendChild(o);
+        }
+    }
+    fillEmojis('aregAvatar'); fillEmojis('aavatarSelect');
+
+    let auth = JSON.parse(localStorage.getItem('fq_v9_auth'));
+    let curDate = new Date();
+    let currentMode = 'reg';
+    let tasksActive = [];
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const inviteJoin = urlParams.get('join');
+
+    if(!auth) { 
+        document.getElementById('authBox').style.display = 'flex'; 
+        if(inviteJoin) { switchAuth('login'); document.getElementById('aEmail').value = inviteJoin; }
+    } else { checkSub(); initApp(); }
+
+    function switchAuth(m) {
+        currentMode = m;
+        document.getElementById('tabReg').classList.toggle('active', m === 'reg');
+        document.getElementById('tabLogin').classList.toggle('active', m === 'login');
+        document.getElementById('regFields').style.display = m === 'reg' ? 'block' : 'none';
+        document.getElementById('loginStep2').style.display = 'none';
+        document.getElementById('authBtn').innerText = m === 'reg' ? 'Регистрирай Семейство' : 'Провери Парола';
+    }
+
+    function addSlot() {
+        const div = document.createElement('div'); div.className = 'member-slot';
+        div.innerHTML = `<input type="text" class="m-input" placeholder="Следващ член">`;
+        document.getElementById('memberSlots').appendChild(div);
+    }
+
+    async function processAuth() {
+        const email = document.getElementById('aEmail').value.toLowerCase().trim();
+        const pass = document.getElementById('aPass').value.trim();
+        if(!email || !pass) return alert("Попълни всичко!");
+        const ref = db.collection("family_accounts").doc(email);
+        const d = await ref.get();
+
+        if(currentMode === 'reg') {
+            if(d.exists) return alert("Имейлът е зает!");
+            const famName = document.getElementById('afamName').value.trim();
+            const mems = Array.from(document.querySelectorAll('.m-input')).map(i => i.value.trim()).filter(v => v !== "");
+            if(!famName || mems.length === 0) return alert("Попълни име и поне един член!");
+            await ref.set({ password: pass, familyName: famName, members: mems, streak: 0, createdAt: firebase.firestore.Timestamp.now(), isPaid: false });
+            login(email, famName, mems[0], document.getElementById('aregAvatar').value);
+        } else {
+            if(!d.exists) return alert("Няма такъв имейл!");
+            if(d.data().password !== pass) return alert("Грешна парола!");
+            if(document.getElementById('loginStep2').style.display === 'none') {
+                document.getElementById('loginStep2').style.display = 'block';
+                const s = document.getElementById('auserSelect'); s.innerHTML = '';
+                d.data().members.forEach(m => { s.innerHTML += `<option value=\"${m}\">${m}</option>`; });
+                document.getElementById('authBtn').innerText = 'Влез';
+            } else {
+                login(email, d.data().familyName, document.getElementById('auserSelect').value, document.getElementById('aavatarSelect').value);
+            }
+        }
+    }
+
+    function login(email, famName, user, ava) {
+        localStorage.setItem('fq_v9_auth', JSON.stringify({ email, famName, user, ava }));
+        location.reload();
+    }
+
+    async function checkSub() {
+        const d = await db.collection("family_accounts").doc(auth.email).get();
+        if(!d.exists) return;
+        const data = d.data();
+        const now = new Date();
+        const trialEnd = data.createdAt.toDate(); trialEnd.setDate(trialEnd.getDate() + 3);
+        if(!data.isPaid && now > trialEnd) document.getElementById('paywall').style.display = 'flex';
+    }
+
+    function initApp() {
+        document.getElementById('authBox').style.display = 'none';
+        document.getElementById('txtFam').innerText = auth.famName;
+        document.getElementById('txtUser').innerText = auth.ava + " " + auth.user;
+        document.getElementById('editFamName').value = auth.famName;
+
+        db.collection("family_accounts").doc(auth.email).onSnapshot(doc => { 
+            if(doc.exists) {
+                document.getElementById('txtStreak').innerText = `🔥 СЕРИЯ: ${doc.data().streak || 0} ДНИ`;
+                syncLeaderboard(doc.data().members);
+            }
+        });
+
+        db.collection("family_tasks").where("owner", "==", auth.email).onSnapshot(snap => {
+            const box = document.getElementById('taskGrid'); box.innerHTML = ''; tasksActive = [];
+            snap.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => b.ts - a.ts).forEach(t => {
+                if(t.date && t.status !== 'done') tasksActive.push(t.date);
+                const div = document.createElement('div');
+                div.className = `task ${t.status === 'done' ? 'done' : ''}`;
+                div.innerHTML = `
+                    <div class="task-title"><span>${t.status=='done'?'✅':'🎯'}</span> ${t.name}</div>
+                    <div style="font-size:0.7rem; opacity:0.6; margin:5px 0;">📅 ${t.date || '---'} | XP: ${t.prio}</div>
+                    ${t.status === 'active' ? `<button onclick=\"toggleStat('${t.id}','done','${t.prio}')\" class="btn-green">ГОТОВО</button>` : 
+                    `<button onclick=\"toggleStat('${t.id}','active','${t.prio}')\" class="btn-undo">↩️ Върни в активни</button>`}
+                    <div style="margin-top:10px; font-size:0.8rem; border-top:1px solid rgba(255,255,255,0.05); padding-top:5px;">
+                        ${(t.comments || []).map(c => `<div><b>${c.u}:</b> ${c.t}</div>`).join('')}
+                        <input type="text" onkeydown="if(event.key==='Enter') addComm('${t.id}',this)" placeholder="Добави уточнение..." style="padding:5px; margin-top:5px; font-size:0.7rem;">
+                    </div>
+                `;
+                box.appendChild(div);
+            });
+            drawCal();
+        });
+    }
+
+    async function toggleStat(id, stat, prio) {
+        if(stat === 'done') { confetti({ particleCount: 150 }); document.getElementById('soundCoin').play(); }
+        let xp = prio === 'high' ? 30 : (prio === 'med' ? 20 : 10); if(stat === 'active') xp = -xp;
+        db.collection("family_tasks").doc(id).update({ status: stat });
+        db.collection("family_stats").doc(`${auth.email}_${auth.user}`).update({ xp: firebase.firestore.FieldValue.increment(xp) });
+    }
+
+    async function addComm(tid, el) {
+        if(!el.value) return;
+        await db.collection("family_tasks").doc(tid).update({ comments: firebase.firestore.FieldValue.arrayUnion({ u: auth.user, t: el.value }) });
+        el.value = '';
+    }
+
+    async function saveTask() {
+        const t = document.getElementById('ititle'); const d = document.getElementById('idate'); const p = document.getElementById('iprio');
+        if(!t.value) return;
+        await db.collection("family_tasks").add({ owner: auth.email, name: t.value, date: d.value, prio: p.value, status: 'active', ts: Date.now(), comments: [] });
+        t.value = '';
+    }
+
+    function syncLeaderboard(mems) {
+        db.collection("family_stats").where("owner", "==", auth.email).onSnapshot(snap => {
+            const grid = document.getElementById('leaderGrid'); grid.innerHTML = '';
+            let sMap = {}; snap.forEach(doc => { sMap[doc.data().user] = doc.data().xp; });
+            mems.map(m => ({ name: m, xp: sMap[m] || 0 })).sort((a,b) => b.xp - a.xp).forEach(p => {
+                grid.innerHTML += `<div style=\"display:flex; justify-content:space-between; padding:10px; border-bottom:1px solid rgba(255,255,255,0.05);\"><span>${p.name}</span><b style=\"color:var(--gold)\">${p.xp} XP</b></div>`;
+            });
+        });
+        db.collection("family_stats").doc(`${auth.email}_${auth.user}`).set({ owner: auth.email, user: auth.user, xp: firebase.firestore.FieldValue.increment(0) }, {merge: true});
+    }
+
+    function navMonth(n) { curDate.setMonth(curDate.getMonth() + n); drawCal(); }
+    function drawCal() {
+        const box = document.getElementById('calBox'); box.innerHTML = '';
+        const y = curDate.getFullYear(), m = curDate.getMonth();
+        const mNames = ["Януари", "Февруари", "Март", "Април", "Май", "Юни", "Юли", "Август", "Септември", "Октомври", "Ноември", "Декември"];
+        document.getElementById('txtMonth').innerText = mNames[m] + " " + y;
+        let start = new Date(y, m, 1).getDay(); let days = new Date(y, m + 1, 0).getDate(); let skip = start === 0 ? 6 : start - 1;
+        for(let i=0; i<skip; i++) box.appendChild(document.createElement('div'));
+        for(let d=1; d<=days; d++) {
+            const div = document.createElement('div'); div.className = 'day'; div.innerText = d;
+            const ds = `${y}-${(m+1).toString().padStart(2,'0')}-${d.toString().padStart(2,'0')}`;
+            if(tasksActive.includes(ds)) div.classList.add('day-task');
+            if(d === new Date().getDate() && m === new Date().getMonth()) div.classList.add('day-today');
+            box.appendChild(div);
+        }
+    }
+
+    function togglePanel() { document.getElementById('sideSettings').classList.toggle('active'); }
+    function toggleDark() { document.body.classList.toggle('dark-mode'); }
+    function saveBg() { const url = document.getElementById('bgIn').value; if(url) { document.body.style.backgroundImage = `url('${url}')`; localStorage.setItem('fq_bg_v9', url); } }
+    async function updateFam() { const n = document.getElementById('editFamName').value; await db.collection("family_accounts").doc(auth.email).update({ familyName: n }); auth.famName = n; localStorage.setItem('fq_v9_auth', JSON.stringify(auth)); location.reload(); }
+    function logout() { localStorage.removeItem('fq_v9_auth'); location.reload(); }
+    function copyLink() { navigator.clipboard.writeText(window.location.href.split('?')[0] + "?join=" + auth.email); alert("Линкът за покана е копиран!"); }
+    
+    const savedBg = localStorage.getItem('fq_bg_v9'); if(savedBg) document.body.style.backgroundImage = `url('${savedBg}')`;
+</script>
 </body>
 </html>
